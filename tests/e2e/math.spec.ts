@@ -7,6 +7,7 @@ test.describe('Math Games', () => {
   });
 
   test('Arithmetic Arena: problem generation and numeric entry', async ({ page }) => {
+    await page.evaluate(() => localStorage.removeItem('arithmetic-difficulty'));
     await page.keyboard.press('a');
     await expect(page).toHaveURL(/.*arithmetic/);
     await expect(page.getByText('Arithmetic Arena')).toBeVisible();
@@ -24,6 +25,11 @@ test.describe('Math Games', () => {
     const a = parseInt(await aLocator.innerText());
     const b = parseInt(await bLocator.innerText());
     const op = await opLocator.getAttribute('data-op');
+
+    // Expert is the default: two-digit plus/minus only, never multiplication.
+    expect(['+', '-']).toContain(op);
+    expect(a).toBeGreaterThanOrEqual(20);
+    expect(b).toBeGreaterThanOrEqual(10);
 
     const expected = op === '+' ? a + b : a - b;
 

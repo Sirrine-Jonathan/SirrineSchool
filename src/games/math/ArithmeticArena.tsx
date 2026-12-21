@@ -100,6 +100,29 @@ const ProblemCard = styled(motion.div)`
   }
 `;
 
+const DifficultyRow = styled.div`
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+`;
+
+const DifficultyButton = styled.button<{ $active: boolean }>`
+  background: ${props => props.$active ? '#ffd700' : 'rgba(255, 255, 255, 0.15)'};
+  color: ${props => props.$active ? '#1a1a1a' : 'white'};
+  border: 2px solid ${props => props.$active ? '#ffd700' : 'rgba(255, 255, 255, 0.25)'};
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.9rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  &:active { transform: scale(0.95); }
+`;
+
 const Equation = styled.div`
   display: flex;
   align-items: center;
@@ -117,7 +140,8 @@ const Equation = styled.div`
 
 const NumberBox = styled.div<{ $color: string }>`
   background: ${props => props.$color};
-  width: 45px;
+  min-width: 45px;
+  padding: 0 0.35rem;
   height: 45px;
   display: flex;
   align-items: center;
@@ -127,7 +151,7 @@ const NumberBox = styled.div<{ $color: string }>`
   box-shadow: 0 3px 0 rgba(0,0,0,0.2);
 
   @media (min-width: 768px) {
-    width: 80px;
+    min-width: 80px;
     height: 80px;
     border-radius: 15px;
     box-shadow: 0 4px 0 rgba(0,0,0,0.2);
@@ -158,7 +182,7 @@ const VisualAid = styled.div`
 `;
 
 const AnswerInput = styled.input`
-  width: 60px;
+  width: 78px;
   font-size: 1.5rem;
   padding: 0.3rem;
   border-radius: 10px;
@@ -168,7 +192,7 @@ const AnswerInput = styled.input`
   text-align: center;
 
   @media (min-width: 768px) {
-    width: 100px;
+    width: 128px;
     font-size: 2.5rem;
     padding: 0.5rem;
   }
@@ -240,6 +264,13 @@ const ArithmeticArena: React.FC = () => {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [stepsCompleted, setStepsCompleted] = useState(0);
   const [showTrophy, setShowTrophy] = useState(false);
+  // Grace asked for hard plus/minus problems (no multiplication) and Jonathan
+  // asked for Beginner / Intermediate / Expert toggles, so Expert is the
+  // default and the choice is remembered.
+  const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'expert'>(() => {
+    const saved = localStorage.getItem('arithmetic-difficulty');
+    return saved === 'beginner' || saved === 'intermediate' ? saved : 'expert';
+  });
   const { addXP, currentUser, users, recordGameWin } = useUser();
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -252,10 +283,36 @@ const ArithmeticArena: React.FC = () => {
   const midEmoji = isSpace ? '🚀' : '🧗';
   const endEmoji = isSpace ? '🌙' : '🏔️';
 
-  const generateProblem = () => {
+  const randomInt = (min: number, max: number) =>
+    Math.floor(Math.random() * (max - min + 1)) + min;
+
+  const generateProblem = (level: 'beginner' | 'intermediate' | 'expert' = difficulty) => {
     const isSub = Math.random() > 0.5;
     let a, b;
-    if (isSub) {
+    if (level === 'expert') {
+      // Expert means two-digit plus/minus with regrouping or borrowing.
+      // No multiplication, per Grace.
+      if (isSub) {
+        const aOnes = randomInt(0, 7);
+        const bOnes = randomInt(aOnes + 1, 9); // forces borrowing
+        a = randomInt(4, 9) * 10 + aOnes;
+        b = randomInt(1, Math.floor(a / 10) - 1) * 10 + bOnes;
+      } else {
+        const aOnes = randomInt(3, 9);
+        const bOnes = randomInt(10 - aOnes, 9); // forces regrouping
+        a = randomInt(2, 9) * 10 + aOnes;
+        b = randomInt(1, 8) * 10 + bOnes;
+      }
+    } else if (level === 'intermediate') {
+      // Intermediate: two-digit plus/minus, no forced regrouping/borrowing.
+      if (isSub) {
+        a = randomInt(25, 89);
+        b = randomInt(11, a - 5);
+      } else {
+        a = randomInt(15, 69);
+        b = randomInt(11, 49);
+      }
+    } else if (isSub) {
       a = Math.floor(Math.random() * 15) + 5;
       b = Math.floor(Math.random() * a);
     } else {
@@ -268,11 +325,18 @@ const ArithmeticArena: React.FC = () => {
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
+  const chooseDifficulty = (level: 'beginner' | 'intermediate' | 'expert') => {
+    setDifficulty(level);
+    localStorage.setItem('arithmetic-difficulty', level);
+    generateProblem(level);
+  };
+
   useEffect(() => {
     generateProblem();
     const handleGlobalClick = () => inputRef.current?.focus();
     window.addEventListener('click', handleGlobalClick);
     return () => window.removeEventListener('click', handleGlobalClick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSubmit = () => {
@@ -367,6 +431,29 @@ const ArithmeticArena: React.FC = () => {
           initial={{ y: 50, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
         >
+          <DifficultyRow>
+            <DifficultyButton
+              $active={difficulty === 'beginner'}
+              onClick={() => chooseDifficulty('beginner')}
+              data-testid="difficulty-beginner"
+            >
+              Beginner
+            </DifficultyButton>
+            <DifficultyButton
+              $active={difficulty === 'intermediate'}
+              onClick={() => chooseDifficulty('intermediate')}
+              data-testid="difficulty-intermediate"
+            >
+              Intermediate
+            </DifficultyButton>
+            <DifficultyButton
+              $active={difficulty === 'expert'}
+              onClick={() => chooseDifficulty('expert')}
+              data-testid="difficulty-expert"
+            >
+              Expert 🔥
+            </DifficultyButton>
+          </DifficultyRow>
           <Equation>
             <NumberBox $color={themeColor} data-testid="num-a">{problem.a}</NumberBox>
             {problem.op === '+' ? <Plus size={32} data-testid="op" data-op="+" /> : <Minus size={32} data-testid="op" data-op="-" />}
@@ -388,6 +475,7 @@ const ArithmeticArena: React.FC = () => {
             />
           </Equation>
 
+          {difficulty === 'beginner' && (
           <VisualAid>
             {Array.from({ length: problem.a }).map((_, i) => (
               <Star key={`a-${i}`} size={16} fill={themeColor} color={themeColor} />
@@ -397,10 +485,11 @@ const ArithmeticArena: React.FC = () => {
               <Star key={`b-${i}`} size={16} fill="#2196f3" color="#2196f3" />
             ))}
           </VisualAid>
+          )}
 
           <Keypad>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => (
-              <Key key={n} onClick={() => setUserAnswer(prev => prev + n)} tabIndex={-1} data-testid={`key-${n}`}>
+              <Key key={n} onClick={() => setUserAnswer(prev => (prev + n).slice(0, 3))} tabIndex={-1} data-testid={`key-${n}`}>
                 {n}
               </Key>
             ))}

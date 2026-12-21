@@ -50,6 +50,80 @@ test.describe('Math Games', () => {
     await expect(feedback).not.toBeVisible({ timeout: 5000 });
   });
 
+  test('Arithmetic Arena: Intermediate never requires regrouping or borrowing', async ({ page }) => {
+    await page.evaluate(() => localStorage.removeItem('arithmetic-difficulty'));
+    await page.keyboard.press('a');
+    await expect(page).toHaveURL(/.*arithmetic/);
+    await expect(page.getByText('Arithmetic Arena')).toBeVisible();
+    await page.waitForTimeout(1000);
+
+    // Each click on Intermediate generates a fresh problem; sample many
+    // and assert every one is solvable column-by-column.
+    for (let i = 0; i < 25; i++) {
+      await page.getByTestId('difficulty-intermediate').click();
+      await page.waitForTimeout(50);
+
+      const a = parseInt(await page.getByTestId('num-a').innerText());
+      const b = parseInt(await page.getByTestId('num-b').innerText());
+      const op = await page.getByTestId('op').getAttribute('data-op');
+
+      expect(['+', '-']).toContain(op);
+      expect(a).toBeGreaterThanOrEqual(10);
+      expect(a).toBeLessThanOrEqual(99);
+      expect(b).toBeGreaterThanOrEqual(10);
+      expect(b).toBeLessThanOrEqual(99);
+
+      const aTens = Math.floor(a / 10);
+      const aOnes = a % 10;
+      const bTens = Math.floor(b / 10);
+      const bOnes = b % 10;
+
+      if (op === '+') {
+        // No carrying in either column.
+        expect(aOnes + bOnes).toBeLessThan(10);
+        expect(aTens + bTens).toBeLessThan(10);
+      } else {
+        // No borrowing in either column, and a positive result.
+        expect(aOnes).toBeGreaterThanOrEqual(bOnes);
+        expect(aTens).toBeGreaterThanOrEqual(bTens);
+        expect(a).toBeGreaterThan(b);
+      }
+    }
+  });
+
+  test('Arithmetic Arena: Show me how grouping hint toggles', async ({ page }) => {
+    await page.evaluate(() => localStorage.removeItem('arithmetic-difficulty'));
+    await page.keyboard.press('a');
+    await expect(page).toHaveURL(/.*arithmetic/);
+    await expect(page.getByText('Arithmetic Arena')).toBeVisible();
+    await page.waitForTimeout(1000);
+
+    await page.getByTestId('difficulty-intermediate').click();
+
+    // Hint starts hidden so it does not give away every problem.
+    await expect(page.getByTestId('hint-panel')).toHaveCount(0);
+
+    await page.getByTestId('show-hint').click();
+    const panel = page.getByTestId('hint-panel');
+    await expect(panel).toBeVisible();
+    // Base-ten grouping: tens as rods, ones as dots, decompose/count steps.
+    expect(await page.getByTestId('hint-rod').count()).toBeGreaterThan(0);
+    expect(await page.getByTestId('hint-dot').count()).toBeGreaterThan(0);
+    await expect(panel).toContainText('tens');
+    await expect(panel).toContainText('ones');
+    await expect(panel).toContainText('Count');
+
+    // Keypad stays on screen with the hint open (zero-scroll layout).
+    const goBox = await page.getByTestId('key-go').boundingBox();
+    const viewport = page.viewportSize();
+    expect(goBox).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    expect(goBox!.y + goBox!.height).toBeLessThanOrEqual(viewport!.height);
+
+    await page.getByTestId('show-hint').click();
+    await expect(page.getByTestId('hint-panel')).toHaveCount(0);
+  });
+
   test('Multiplication: problem generation and numeric entry', async ({ page }) => {
     await page.keyboard.press('m');
     await expect(page).toHaveURL(/.*multiplication/);

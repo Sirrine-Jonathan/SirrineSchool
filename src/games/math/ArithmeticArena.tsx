@@ -16,7 +16,7 @@ const GameArea = styled.div`
   overflow: hidden;
 `;
 
-const ProgressSection = styled.div`
+const ProgressSection = styled.div<{ $compact?: boolean }>`
   width: 100%;
   max-width: 800px;
   flex: 1;
@@ -26,7 +26,8 @@ const ProgressSection = styled.div`
   margin-bottom: 1rem;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  min-height: 200px;
+  /* Shrink while the grouping hint is open so everything stays on screen. */
+  min-height: ${props => props.$compact ? '70px' : '200px'};
 `;
 
 const Mountain = styled.div`
@@ -80,14 +81,14 @@ const Flag = styled.div`
   text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
 `;
 
-const ProblemCard = styled(motion.div)`
+const ProblemCard = styled(motion.div)<{ $compact?: boolean }>`
   background: rgba(255, 255, 255, 0.1);
   border-radius: 24px;
-  padding: 1rem;
+  padding: ${props => props.$compact ? '0.75rem' : '1rem'};
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
+  gap: ${props => props.$compact ? '0.5rem' : '1rem'};
   width: 100%;
   max-width: 500px;
   border: 2px solid rgba(255, 255, 255, 0.1);
@@ -181,6 +182,62 @@ const VisualAid = styled.div`
   }
 `;
 
+const HintPanel = styled.div`
+  width: 100%;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px dashed rgba(255, 215, 0, 0.6);
+  border-radius: 16px;
+  padding: 0.6rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: left;
+
+  @media (min-width: 768px) {
+    font-size: 1rem;
+  }
+`;
+
+const GroupRow = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+`;
+
+const GroupLabel = styled.span`
+  font-weight: bold;
+  margin-right: 0.35rem;
+  white-space: nowrap;
+`;
+
+/* A ten-rod: one bundle of ten, drawn with segment lines. */
+const Rod = styled.span<{ $color: string }>`
+  display: inline-block;
+  width: 9px;
+  height: 30px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  background: repeating-linear-gradient(
+    to bottom,
+    ${props => props.$color} 0px,
+    ${props => props.$color} 2px,
+    rgba(0, 0, 0, 0.35) 2px,
+    rgba(0, 0, 0, 0.35) 3px
+  );
+`;
+
+const Dot = styled.span<{ $color: string }>`
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: ${props => props.$color};
+  border: 1px solid rgba(0, 0, 0, 0.35);
+`;
+
 const AnswerInput = styled.input`
   width: 78px;
   font-size: 1.5rem;
@@ -263,6 +320,7 @@ const ArithmeticArena: React.FC = () => {
   const [userAnswer, setUserAnswer] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [stepsCompleted, setStepsCompleted] = useState(0);
+  const [showHint, setShowHint] = useState(false);
   const [showTrophy, setShowTrophy] = useState(false);
   // Grace asked for hard plus/minus problems (no multiplication) and Jonathan
   // asked for Beginner / Intermediate / Expert toggles, so Expert is the
@@ -304,13 +362,22 @@ const ArithmeticArena: React.FC = () => {
         b = randomInt(1, 8) * 10 + bOnes;
       }
     } else if (level === 'intermediate') {
-      // Intermediate: two-digit plus/minus, no forced regrouping/borrowing.
+      // Intermediate: two-digit plus/minus that never requires regrouping
+      // or borrowing, so each column can be solved on its own. (Grace
+      // picked Intermediate after Expert felt too hard, then hit 44 - 28.)
       if (isSub) {
-        a = randomInt(25, 89);
-        b = randomInt(11, a - 5);
+        const aTens = randomInt(2, 9);
+        const aOnes = randomInt(1, 9);
+        a = aTens * 10 + aOnes;
+        // b's tens digit is smaller (positive result) and its ones digit
+        // never exceeds a's, so no borrowing is needed.
+        b = randomInt(1, aTens - 1) * 10 + randomInt(1, aOnes);
       } else {
-        a = randomInt(15, 69);
-        b = randomInt(11, 49);
+        const aTens = randomInt(1, 8);
+        const aOnes = randomInt(1, 8);
+        a = aTens * 10 + aOnes;
+        // b's digits keep both column sums under 10, so no carrying.
+        b = randomInt(1, 9 - aTens) * 10 + randomInt(1, 9 - aOnes);
       }
     } else if (isSub) {
       a = Math.floor(Math.random() * 15) + 5;
@@ -322,6 +389,8 @@ const ArithmeticArena: React.FC = () => {
     setProblem({ a, b, op: isSub ? '-' : '+' });
     setUserAnswer('');
     setFeedback(null);
+    // The grouping hint starts hidden for every new problem.
+    setShowHint(false);
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
@@ -329,6 +398,75 @@ const ArithmeticArena: React.FC = () => {
     setDifficulty(level);
     localStorage.setItem('arithmetic-difficulty', level);
     generateProblem(level);
+  };
+
+  // Base-ten grouping hint ("Show me how"): tens as rods, ones as dots,
+  // with decompose / regroup / make-a-ten steps. It shows how to think
+  // about the problem but leaves the final count (the answer) to her.
+  const tensWord = (n: number) => (n === 1 ? '1 ten' : `${n} tens`);
+  const onesWord = (n: number) => (n === 1 ? '1 one' : `${n} ones`);
+
+  const hintContent = () => {
+    const { a, b, op } = problem;
+    const aTens = Math.floor(a / 10);
+    const aOnes = a % 10;
+    const bTens = Math.floor(b / 10);
+    const bOnes = b % 10;
+    const decompose = (n: number, tens: number, ones: number) =>
+      `${n} = ${tensWord(tens)} + ${onesWord(ones)}`;
+
+    if (op === '-' && aOnes < bOnes) {
+      // Borrowing: trade one ten for ten ones first.
+      return {
+        rows: [
+          { label: `${a} regrouped:`, tens: aTens - 1, ones: aOnes + 10 },
+          { label: `take away ${b}:`, tens: bTens, ones: bOnes },
+        ],
+        steps: [
+          decompose(a, aTens, aOnes) + '.',
+          `${onesWord(aOnes)} isn't enough to take away ${onesWord(bOnes)}, so regroup: trade 1 ten for 10 ones → ${tensWord(aTens - 1)} + ${onesWord(aOnes + 10)}.`,
+          `Take away ${tensWord(bTens)} and ${onesWord(bOnes)}. Count the tens and ones left!`,
+        ],
+      };
+    }
+    if (op === '-') {
+      return {
+        rows: [
+          { label: `${a}:`, tens: aTens, ones: aOnes },
+          { label: `take away ${b}:`, tens: bTens, ones: bOnes },
+        ],
+        steps: [
+          decompose(a, aTens, aOnes) + '.',
+          `Take away ${tensWord(bTens)} and ${onesWord(bOnes)} — ones from ones, tens from tens.`,
+          'Count the tens and ones left!',
+        ],
+      };
+    }
+    if (aOnes + bOnes >= 10) {
+      // Make-a-ten: complete a ten from the ones, then count the rest.
+      const need = 10 - aOnes;
+      return {
+        rows: [
+          { label: `${a}:`, tens: aTens, ones: aOnes },
+          { label: `add ${b}:`, tens: bTens, ones: bOnes },
+        ],
+        steps: [
+          `${decompose(a, aTens, aOnes)} and ${decompose(b, bTens, bOnes)}.`,
+          `Make a ten: ${onesWord(aOnes)} + ${onesWord(need)} = 10 ones, which trades for 1 ten.`,
+          'Count every ten (including the new one) and the ones left over!',
+        ],
+      };
+    }
+    return {
+      rows: [
+        { label: `${a}:`, tens: aTens, ones: aOnes },
+        { label: `add ${b}:`, tens: bTens, ones: bOnes },
+      ],
+      steps: [
+        `${decompose(a, aTens, aOnes)} and ${decompose(b, bTens, bOnes)}.`,
+        'Add tens to tens and ones to ones. Count them all up!',
+      ],
+    };
   };
 
   useEffect(() => {
@@ -374,7 +512,7 @@ const ArithmeticArena: React.FC = () => {
   return (
     <GameContainer title="Arithmetic Arena">
       <GameArea>
-        <ProgressSection>
+        <ProgressSection $compact={showHint}>
           {!isSpace && <Mountain />}
           
           <Flag>{stepsCompleted} / {TOTAL_STEPS}</Flag>
@@ -428,6 +566,7 @@ const ArithmeticArena: React.FC = () => {
         </ProgressSection>
 
         <ProblemCard
+          $compact={showHint}
           initial={{ y: 50, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
         >
@@ -453,7 +592,41 @@ const ArithmeticArena: React.FC = () => {
             >
               Expert 🔥
             </DifficultyButton>
+            <DifficultyButton
+              $active={showHint}
+              onClick={() => setShowHint(prev => !prev)}
+              data-testid="show-hint"
+            >
+              {showHint ? 'Hide hint' : 'Show me how 💡'}
+            </DifficultyButton>
           </DifficultyRow>
+          {showHint && (() => {
+            const hint = hintContent();
+            const rowColors = [
+              { rod: '#ffd700', dot: '#4fc3f7' },
+              { rod: '#ff9800', dot: '#f48fb1' },
+            ];
+            return (
+              <HintPanel data-testid="hint-panel">
+                {hint.rows.map((row, rowIdx) => (
+                  <GroupRow key={row.label}>
+                    <GroupLabel>{row.label}</GroupLabel>
+                    {Array.from({ length: row.tens }).map((_, i) => (
+                      <Rod key={`rod-${i}`} $color={rowColors[rowIdx].rod} data-testid="hint-rod" />
+                    ))}
+                    {row.tens > 0 && row.ones > 0 && <span style={{ width: '0.5rem' }} />}
+                    {Array.from({ length: row.ones }).map((_, i) => (
+                      <Dot key={`dot-${i}`} $color={rowColors[rowIdx].dot} data-testid="hint-dot" />
+                    ))}
+                  </GroupRow>
+                ))}
+                {hint.steps.map(step => (
+                  <div key={step}>{step}</div>
+                ))}
+              </HintPanel>
+            );
+          })()}
+
           <Equation>
             <NumberBox $color={themeColor} data-testid="num-a">{problem.a}</NumberBox>
             {problem.op === '+' ? <Plus size={32} data-testid="op" data-op="+" /> : <Minus size={32} data-testid="op" data-op="-" />}
@@ -475,7 +648,7 @@ const ArithmeticArena: React.FC = () => {
             />
           </Equation>
 
-          {difficulty === 'beginner' && (
+          {difficulty === 'beginner' && !showHint && (
           <VisualAid>
             {Array.from({ length: problem.a }).map((_, i) => (
               <Star key={`a-${i}`} size={16} fill={themeColor} color={themeColor} />

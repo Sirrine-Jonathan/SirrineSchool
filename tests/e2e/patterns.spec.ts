@@ -49,6 +49,48 @@ test.describe('Pattern Pop Game', () => {
     await expect(feedback).toBeVisible();
   });
 
+  test('space_princess theme uses cute pattern icons, no old food icons', async ({ page }) => {
+    // Default user (player) and Grace use the space_princess theme.
+    await page.evaluate(() => localStorage.setItem('sirrine_current_user', 'grace'));
+    await page.goto('/math/patterns');
+    await expect(page.getByText('Pattern Pop')).toBeVisible();
+
+    const cuteIcons = ['🌈', '💖', '🦄', '☁️', '⭐', '🌸', '🦋', '🧁', '🎀', '🐱', '🐰', '🌙', '✨', '🧸', '🌷', '🫧'];
+    const oldOnlyIcons = ['🍎', '🍌', '🍒', '🍇', '🍉', '🍓', '🥑', '🍍', '🥕', '🥦', '🍦', '🍕', '🚀', '🛸'];
+
+    const texts = [
+      ...(await page.getByTestId(/pattern-item-/).allTextContents()),
+      ...(await page.getByTestId(/option-/).allTextContents()),
+    ].map(t => t.trim()).filter(t => t !== '?');
+
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) {
+      expect(cuteIcons).toContain(text);
+      expect(oldOnlyIcons).not.toContain(text);
+    }
+  });
+
+  test('monster_skate theme keeps the original pattern icons', async ({ page }) => {
+    // Charlie uses the monster_skate theme.
+    await page.evaluate(() => localStorage.setItem('sirrine_current_user', 'charlie'));
+    await page.goto('/math/patterns');
+    await expect(page.getByText('Pattern Pop')).toBeVisible();
+
+    const originalIcons = ['🍎', '🍌', '🍒', '🍇', '🍉', '🍓', '🥑', '🍍', '🥕', '🥦', '🍦', '🍕', '🚀', '🛸', '⭐', '🌈'];
+    const cuteOnlyIcons = ['💖', '🦄', '☁️', '🌸', '🦋', '🧁', '🎀', '🐱', '🐰', '🌙', '✨', '🧸', '🌷', '🫧'];
+
+    const texts = [
+      ...(await page.getByTestId(/pattern-item-/).allTextContents()),
+      ...(await page.getByTestId(/option-/).allTextContents()),
+    ].map(t => t.trim()).filter(t => t !== '?');
+
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) {
+      expect(originalIcons).toContain(text);
+      expect(cuteOnlyIcons).not.toContain(text);
+    }
+  });
+
   test('should support keyboard shortcut P to launch', async ({ page }) => {
     await page.keyboard.press('p');
     await expect(page).toHaveURL(/.*math\/patterns/);

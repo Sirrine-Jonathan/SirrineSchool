@@ -150,7 +150,12 @@ const PATTERN_TYPES = [
   'ABBABB',
 ];
 
-const EMOJIS = ['🍎', '🍌', '🍒', '🍇', '🍉', '🍓', '🥑', '🍍', '🥕', '🥦', '🍦', '🍕', '🚀', '🛸', '⭐', '🌈'];
+// Original icon pool, kept for the monster_skate theme.
+const MONSTER_SKATE_EMOJIS = ['🍎', '🍌', '🍒', '🍇', '🍉', '🍓', '🥑', '🍍', '🥕', '🥦', '🍦', '🍕', '🚀', '🛸', '⭐', '🌈'];
+
+// Grace's cute icon set for the space_princess theme: rainbow stays, plus
+// hearts, unicorns, little cute bows, and other cute things.
+const SPACE_PRINCESS_EMOJIS = ['🌈', '💖', '🦄', '☁️', '⭐', '🌸', '🦋', '🧁', '🎀', '🐱', '🐰', '🌙', '✨', '🧸', '🌷', '🫧'];
 
 const PatternPop: React.FC = () => {
   const [sequence, setSequence] = useState<string[]>([]);
@@ -167,7 +172,8 @@ const PatternPop: React.FC = () => {
 
   const generatePattern = useCallback(() => {
     const type = PATTERN_TYPES[Math.floor(Math.random() * PATTERN_TYPES.length)];
-    const availableEmojis = [...EMOJIS].sort(() => Math.random() - 0.5);
+    const emojiPool = user?.theme === 'space_princess' ? SPACE_PRINCESS_EMOJIS : MONSTER_SKATE_EMOJIS;
+    const availableEmojis = [...emojiPool].sort(() => Math.random() - 0.5);
     const A = availableEmojis[0];
     const B = availableEmojis[1];
     const C = availableEmojis[2];
@@ -200,7 +206,7 @@ const PatternPop: React.FC = () => {
     setCorrectAnswer(target);
     setOptions(finalOptions);
     setFeedback(null);
-  }, []);
+  }, [user?.theme]);
 
   useEffect(() => {
     generatePattern();

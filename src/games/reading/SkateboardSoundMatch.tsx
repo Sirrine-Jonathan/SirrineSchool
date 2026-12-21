@@ -6,6 +6,7 @@ import GameContainer from '../../components/GameContainer';
 import { useUser } from '../../hooks/useUser';
 
 type GameMode = 'soundToWord' | 'wordToSound';
+type Difficulty = 'beginner' | 'intermediate' | 'expert';
 
 const GameArea = styled.div`
   display: flex;
@@ -45,9 +46,33 @@ const ModeToggle = styled.button`
   }
 `;
 
-const TargetBox = styled.div<{ $isActive?: boolean }>`
+const DifficultyRow = styled.div`
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-bottom: 1rem;
+`;
+
+const DifficultyButton = styled.button<{ $active: boolean }>`
+  background: ${props => props.$active ? '#ffd700' : 'rgba(255, 255, 255, 0.15)'};
+  color: ${props => props.$active ? '#1a1a1a' : 'white'};
+  border: 2px solid ${props => props.$active ? '#ffd700' : 'rgba(255, 255, 255, 0.25)'};
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.9rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  &:active { transform: scale(0.95); }
+`;
+
+const TargetBox = styled.div<{ $isActive?: boolean; $targetLength?: number }>`
   background: #333;
-  padding: 2rem;
+  padding: 1.25rem;
   border-radius: 24px;
   display: flex;
   flex-direction: column;
@@ -62,9 +87,9 @@ const TargetBox = styled.div<{ $isActive?: boolean }>`
   max-width: 400px;
 
   @media (min-width: 768px) {
-    padding: 4rem;
+    padding: 2.5rem;
     border-radius: 30px;
-    margin-bottom: 3rem;
+    margin-bottom: 1.5rem;
     box-shadow: 0 10px 0 #d35400;
   }
 
@@ -74,12 +99,13 @@ const TargetBox = styled.div<{ $isActive?: boolean }>`
   }
 
   h1 {
-    font-size: 3rem;
+    font-size: ${props => (props.$targetLength ?? 0) > 8 ? '1.8rem' : (props.$targetLength ?? 0) > 6 ? '2.4rem' : '3rem'};
     margin: 0;
-    letter-spacing: 4px;
+    letter-spacing: 2px;
+    overflow-wrap: anywhere;
 
     @media (min-width: 768px) {
-      font-size: 5rem;
+      font-size: ${props => (props.$targetLength ?? 0) > 8 ? '3rem' : (props.$targetLength ?? 0) > 6 ? '4rem' : '5rem'};
     }
   }
 `;
@@ -101,8 +127,9 @@ const WordGrid = styled.div`
   }
 `;
 
-const WordButton = styled.button<{ $active?: boolean }>`
-  font-size: 1.4rem;
+const WordButton = styled.button<{ $active?: boolean; $wordLength?: number }>`
+  font-size: ${props => (props.$wordLength ?? 0) > 8 ? '1rem' : (props.$wordLength ?? 0) > 6 ? '1.2rem' : '1.4rem'};
+  overflow-wrap: anywhere;
   padding: 1.2rem;
   background: ${props => props.$active ? '#f39c12' : '#2c3e50'};
   color: white;
@@ -119,11 +146,11 @@ const WordButton = styled.button<{ $active?: boolean }>`
   min-height: 80px;
 
   @media (min-width: 768px) {
-    font-size: 2.5rem;
-    padding: 2.5rem;
+    font-size: ${props => (props.$wordLength ?? 0) > 8 ? '1.6rem' : (props.$wordLength ?? 0) > 6 ? '2rem' : '2.5rem'};
+    padding: 1.5rem 1rem;
     border-radius: 20px;
     box-shadow: ${props => props.$active ? '0 8px 0 #d35400' : '0 8px 0 #1a252f'};
-    min-height: 150px;
+    min-height: 120px;
   }
 
   &:hover {
@@ -195,13 +222,71 @@ const SubmitButton = styled.button<{ $visible: boolean }>`
   }
 `;
 
+// Beginner: the original short, simple words with random distractors.
 const WORD_ITEMS = [
   'DOG', 'CAT', 'CAR', 'SUN', 'STAR', 'BIRD', 'TREE', 'FISH', 'MOON', 'APPLE',
   'BALL', 'BIKE', 'CAKE', 'DUCK', 'FROG', 'HOME', 'KITE', 'LION', 'PARK', 'SHIP'
 ];
 
+// Intermediate/Expert: confusable triples. Any word in a set can be the
+// target, and the other two are the distractors, so the choices always
+// look or sound alike and have to be read carefully.
+const INTERMEDIATE_SETS: string[][] = [
+  ['WINDOW', 'WIDOW', 'WILLOW'],
+  ['GARDEN', 'GUARD', 'GARLAND'],
+  ['RABBIT', 'ROBOT', 'RIBBON'],
+  ['PENCIL', 'PENNY', 'PICKLE'],
+  ['MONKEY', 'MONEY', 'DONKEY'],
+  ['TURTLE', 'PURPLE', 'CIRCLE'],
+  ['CASTLE', 'CATTLE', 'CANDLE'],
+  ['BASKET', 'BLANKET', 'BUCKET'],
+  ['KITTEN', 'MITTEN', 'KITCHEN'],
+  ['BUTTON', 'BOTTOM', 'COTTON'],
+  ['RAINBOW', 'RAINCOAT', 'RAINY'],
+  ['SNOWMAN', 'SNOWBALL', 'SNOWFLAKE'],
+  ['CUPCAKE', 'PANCAKE', 'CUPBOARD'],
+  ['FOOTBALL', 'FOOTSTEP', 'BASEBALL'],
+  ['BEDROOM', 'BATHROOM', 'MUSHROOM'],
+  ['AIRPLANE', 'AIRPORT', 'AIRMAIL'],
+  ['BICYCLE', 'TRICYCLE', 'CYCLE'],
+  ['POPCORN', 'ACORN', 'POPSTAR'],
+  ['SUNSET', 'SUNRISE', 'SUNSHINE'],
+  ['LADYBUG', 'LIGHTNING', 'LADY'],
+];
+
+const EXPERT_SETS: string[][] = [
+  ['DESERT', 'DESSERT', 'DESERVE'],
+  ['THROUGH', 'THOUGHT', 'THOUGH'],
+  ['KNIGHT', 'NIGHT', 'KNOT'],
+  ['WRITE', 'RIGHT', 'WHITE'],
+  ['WEATHER', 'WHETHER', 'FEATHER'],
+  ['PRINCIPAL', 'PRINCIPLE', 'PRINCESS'],
+  ['STATIONARY', 'STATIONERY', 'STATION'],
+  ['QUIET', 'QUITE', 'QUILT'],
+  ['BREATH', 'BREATHE', 'BREADTH'],
+  ['NECESSARY', 'NECESSITY', 'OCCASION'],
+  ['SEPARATE', 'DESPERATE', 'SEPARATED'],
+  ['DEFINITELY', 'DEFINITE', 'DEFINITION'],
+  ['ENVIRONMENT', 'GOVERNMENT', 'ENTERTAINMENT'],
+  ['EXCELLENT', 'EXCITEMENT', 'EXERCISE'],
+  ['ADVENTURE', 'INVENTION', 'ATTENTION'],
+  ['CHOCOLATE', 'CHARCOAL', 'CHECKLIST'],
+  ['ELEPHANT', 'ELEMENT', 'ELEVATOR'],
+  ['LIBRARY', 'LIBERTY', 'LIBRARIAN'],
+  ['MOUNTAIN', 'FOUNTAIN', 'CURTAIN'],
+  ['BUTTERFLY', 'DRAGONFLY', 'FIREFLY'],
+  ['TELESCOPE', 'TELEPHONE', 'TELEVISION'],
+  ['ALLIGATOR', 'ELEVATOR', 'ALLERGY'],
+  ['DINOSAUR', 'DYNAMITE', 'DIAMOND'],
+  ['VOLCANO', 'TORNADO', 'POTATO'],
+];
+
 const SkateboardWordMatch: React.FC = () => {
   const [mode, setMode] = useState<GameMode>('soundToWord');
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => {
+    const saved = localStorage.getItem('reading-difficulty');
+    return saved === 'beginner' || saved === 'intermediate' ? saved : 'expert';
+  });
   const [target, setTarget] = useState(WORD_ITEMS[0]);
   const [options, setOptions] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -216,13 +301,21 @@ const SkateboardWordMatch: React.FC = () => {
     window.speechSynthesis.speak(utterance);
   }, []);
 
-  const generateProblem = useCallback(() => {
-    const newTarget = WORD_ITEMS[Math.floor(Math.random() * WORD_ITEMS.length)];
+  const generateProblem = useCallback((level: Difficulty = difficulty) => {
+    let newTarget: string;
+    let choices: string[];
+    if (level === 'beginner') {
+      newTarget = WORD_ITEMS[Math.floor(Math.random() * WORD_ITEMS.length)];
+      const others = WORD_ITEMS.filter(word => word !== newTarget);
+      const shuffled = [...others].sort(() => 0.5 - Math.random());
+      choices = [newTarget, shuffled[0], shuffled[1]].sort(() => 0.5 - Math.random());
+    } else {
+      const sets = level === 'intermediate' ? INTERMEDIATE_SETS : EXPERT_SETS;
+      const set = sets[Math.floor(Math.random() * sets.length)];
+      newTarget = set[Math.floor(Math.random() * set.length)];
+      choices = [...set].sort(() => 0.5 - Math.random());
+    }
     setTarget(newTarget);
-    
-    const others = WORD_ITEMS.filter(word => word !== newTarget);
-    const shuffled = [...others].sort(() => 0.5 - Math.random());
-    const choices = [newTarget, shuffled[0], shuffled[1]].sort(() => 0.5 - Math.random());
     
     setOptions(choices);
     setFeedback(null);
@@ -233,7 +326,7 @@ const SkateboardWordMatch: React.FC = () => {
     if (mode === 'soundToWord') {
       setTimeout(() => speak(newTarget), 500);
     }
-  }, [speak, mode]);
+  }, [speak, mode, difficulty]);
 
   useEffect(() => {
     generateProblem();
@@ -241,6 +334,12 @@ const SkateboardWordMatch: React.FC = () => {
 
   const toggleMode = () => {
     setMode(prev => prev === 'soundToWord' ? 'wordToSound' : 'soundToWord');
+  };
+
+  const chooseDifficulty = (level: Difficulty) => {
+    setDifficulty(level);
+    localStorage.setItem('reading-difficulty', level);
+    generateProblem(level);
   };
 
   const handleChoice = (word: string | null) => {
@@ -315,9 +414,38 @@ const SkateboardWordMatch: React.FC = () => {
           {mode === 'soundToWord' ? 'Sound → Word' : 'Word → Sound'} (M)
         </ModeToggle>
 
+        <DifficultyRow>
+          <DifficultyButton
+            $active={difficulty === 'beginner'}
+            aria-pressed={difficulty === 'beginner'}
+            onClick={() => chooseDifficulty('beginner')}
+            data-testid="difficulty-beginner"
+          >
+            Beginner
+          </DifficultyButton>
+          <DifficultyButton
+            $active={difficulty === 'intermediate'}
+            aria-pressed={difficulty === 'intermediate'}
+            onClick={() => chooseDifficulty('intermediate')}
+            data-testid="difficulty-intermediate"
+          >
+            Intermediate
+          </DifficultyButton>
+          <DifficultyButton
+            $active={difficulty === 'expert'}
+            aria-pressed={difficulty === 'expert'}
+            onClick={() => chooseDifficulty('expert')}
+            data-testid="difficulty-expert"
+          >
+            Expert 🔥
+          </DifficultyButton>
+        </DifficultyRow>
+
         <TargetBox 
           onClick={() => mode === 'soundToWord' && speak(target)}
           data-target={target}
+          data-difficulty={difficulty}
+          $targetLength={target.length}
         >
           {mode === 'soundToWord' ? (
             <>
@@ -334,6 +462,7 @@ const SkateboardWordMatch: React.FC = () => {
             <WordButton 
               key={word} 
               $active={selectedIndex === index || selectedWord === word}
+              $wordLength={word.length}
               onClick={() => handleOptionClick(word, index)}
               data-word={word}
             >

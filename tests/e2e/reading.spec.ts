@@ -46,4 +46,45 @@ test.describe('Reading Game', () => {
     await page.keyboard.press('m');
     await expect(page.getByText('Sound → Word')).toBeVisible();
   });
+
+  test('Difficulty levels: Expert default, toggles change word difficulty', async ({ page }) => {
+    await page.evaluate(() => localStorage.removeItem('reading-difficulty'));
+    await page.reload({ waitUntil: 'networkidle' });
+
+    const beginner = page.getByTestId('difficulty-beginner');
+    const intermediate = page.getByTestId('difficulty-intermediate');
+    const expert = page.getByTestId('difficulty-expert');
+    await expect(beginner).toBeVisible();
+    await expect(intermediate).toBeVisible();
+    await expect(expert).toBeVisible();
+
+    // Expert is the default for Grace.
+    await expect(expert).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('div[data-target]')).toHaveAttribute('data-difficulty', 'expert');
+
+    const optionLengths = async () =>
+      (await page.locator('button[data-word]').evaluateAll(
+        els => els.map(el => (el.getAttribute('data-word') || '').length)
+      ));
+
+    // Beginner: only short simple words.
+    await beginner.click();
+    await expect(beginner).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('div[data-target]')).toHaveAttribute('data-difficulty', 'beginner');
+    expect(Math.max(...await optionLengths())).toBeLessThanOrEqual(5);
+    expect(await page.evaluate(() => localStorage.getItem('reading-difficulty'))).toBe('beginner');
+
+    // Intermediate: longer, look-alike words.
+    await intermediate.click();
+    await expect(intermediate).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('div[data-target]')).toHaveAttribute('data-difficulty', 'intermediate');
+    expect(Math.max(...await optionLengths())).toBeGreaterThanOrEqual(6);
+    expect(await page.evaluate(() => localStorage.getItem('reading-difficulty'))).toBe('intermediate');
+
+    // Back to Expert, and the choice is remembered.
+    await expert.click();
+    await expect(expert).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('div[data-target]')).toHaveAttribute('data-difficulty', 'expert');
+    expect(await page.evaluate(() => localStorage.getItem('reading-difficulty'))).toBe('expert');
+  });
 });

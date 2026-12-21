@@ -66,6 +66,8 @@ const HabitatsContainer = styled.div`
 `;
 
 const HabitatBox = styled(motion.div)<{ $color: string, $isOver: boolean }>`
+  position: relative;
+  cursor: pointer;
   aspect-ratio: 1;
   background: ${props => props.$isOver ? props.$color : 'rgba(255, 255, 255, 0.1)'};
   border: 4px dashed ${props => props.$color};
@@ -94,6 +96,26 @@ const HabitatBox = styled(motion.div)<{ $color: string, $isOver: boolean }>`
       font-size: 1.2rem;
     }
   }
+`;
+
+const KeyBadge = styled.span<{ $color: string }>`
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: ${props => props.$color};
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 1rem;
+  border: 3px solid white;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+  z-index: 6;
 `;
 
 const Feedback = styled(motion.div)`
@@ -177,6 +199,48 @@ const AnimalHabitats: React.FC = () => {
     getNewAnimal();
   }, [getNewAnimal]);
 
+  // Single path for every way of choosing a habitat: dragging the animal
+  // onto it, clicking it, or pressing its number key (1/2/3).
+  const chooseHabitat = useCallback((chosen: HabitatType) => {
+    if (!currentAnimal || feedback) return;
+    setIsOver(null);
+
+    if (chosen === currentAnimal.habitat) {
+      setFeedback({ text: 'AMAZING! 🌟', color: '#4caf50' });
+      const newScore = score + 1;
+      setScore(newScore);
+      if (currentUser) {
+        addXP(currentUser, 15);
+        if (newScore >= 5) {
+          recordGameWin(currentUser, 'habitats');
+        }
+      }
+      setTimeout(() => {
+        setFeedback(null);
+        getNewAnimal();
+      }, 1500);
+    } else {
+      setFeedback({ text: 'Try Again! 🦊', color: '#f44336' });
+      setTimeout(() => setFeedback(null), 1000);
+    }
+  }, [currentAnimal, feedback, score, currentUser, addXP, recordGameWin, getNewAnimal]);
+
+  // Number-key shortcuts: 1 = Ocean, 2 = Forest, 3 = Desert, matching the
+  // badges on the habitat boxes, so no dragging is needed.
+  useEffect(() => {
+    const keyToHabitat: Record<string, HabitatType> = {
+      '1': 'ocean',
+      '2': 'forest',
+      '3': 'desert',
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const habitat = keyToHabitat[event.key];
+      if (habitat) chooseHabitat(habitat);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [chooseHabitat]);
+
   const handleDragEnd = (_event: any, info: any) => {
     setIsOver(null);
     if (!currentAnimal) return;
@@ -184,7 +248,7 @@ const AnimalHabitats: React.FC = () => {
     // Determine which habitat the animal was dropped on
     const y = info.point.y;
     const x = info.point.x;
-    
+
     // Simple spatial detection
     const habitats = document.getElementById('habitats-grid');
     if (!habitats) return;
@@ -200,24 +264,7 @@ const AnimalHabitats: React.FC = () => {
     });
 
     if (droppedOn) {
-      if (droppedOn === currentAnimal.habitat) {
-        setFeedback({ text: 'AMAZING! 🌟', color: '#4caf50' });
-        const newScore = score + 1;
-        setScore(newScore);
-        if (currentUser) {
-          addXP(currentUser, 15);
-          if (newScore >= 5) {
-            recordGameWin(currentUser, 'habitats');
-          }
-        }
-        setTimeout(() => {
-          setFeedback(null);
-          getNewAnimal();
-        }, 1500);
-      } else {
-        setFeedback({ text: 'Try Again! 🦊', color: '#f44336' });
-        setTimeout(() => setFeedback(null), 1000);
-      }
+      chooseHabitat(droppedOn);
     }
   };
 
@@ -246,7 +293,7 @@ const AnimalHabitats: React.FC = () => {
       <GameArea>
         <Instructions>
           <HelpCircle size={20} />
-          Drag the animal to its correct home!
+          Drag the animal to its correct home, or press 1, 2, or 3!
         </Instructions>
 
         <AnimatePresence>
@@ -288,30 +335,42 @@ const AnimalHabitats: React.FC = () => {
         </AnimalContainer>
 
         <HabitatsContainer id="habitats-grid">
-          <HabitatBox 
-            $color="#2196f3" 
+          <HabitatBox
+            $color="#2196f3"
             $isOver={isOver === 'ocean'}
             data-habitat="ocean"
             data-testid="habitat-ocean"
+            data-key="1"
+            onClick={() => chooseHabitat('ocean')}
+            aria-label="Ocean, press 1"
           >
+            <KeyBadge $color="#2196f3" data-testid="key-badge-ocean">1</KeyBadge>
             <Waves />
             <span>Ocean</span>
           </HabitatBox>
-          <HabitatBox 
-            $color="#4caf50" 
+          <HabitatBox
+            $color="#4caf50"
             $isOver={isOver === 'forest'}
             data-habitat="forest"
             data-testid="habitat-forest"
+            data-key="2"
+            onClick={() => chooseHabitat('forest')}
+            aria-label="Forest, press 2"
           >
+            <KeyBadge $color="#4caf50" data-testid="key-badge-forest">2</KeyBadge>
             <Trees />
             <span>Forest</span>
           </HabitatBox>
-          <HabitatBox 
-            $color="#ff9800" 
+          <HabitatBox
+            $color="#ff9800"
             $isOver={isOver === 'desert'}
             data-habitat="desert"
             data-testid="habitat-desert"
+            data-key="3"
+            onClick={() => chooseHabitat('desert')}
+            aria-label="Desert, press 3"
           >
+            <KeyBadge $color="#ff9800" data-testid="key-badge-desert">3</KeyBadge>
             <Sun />
             <span>Desert</span>
           </HabitatBox>

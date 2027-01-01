@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw, Home as HomeIcon, Zap } from 'lucide-react';
+import { RefreshCw, Home as HomeIcon, Zap, Layers } from 'lucide-react';
 import GameContainer from '../../components/GameContainer';
 import { useUser } from '../../hooks/useUser';
 import Keyboard from '../../components/Keyboard';
@@ -77,6 +77,7 @@ const MeteorBody = styled.div<{ $color: string }>`
 const Letter = styled.span`
   font-size: 1.5rem;
   font-weight: 900;
+  font-family: 'Courier New', ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #FFFFFF !important;
   text-shadow: 0 0 10px rgba(0,0,0,0.8);
   pointer-events: none;
@@ -85,6 +86,20 @@ const Letter = styled.span`
   @media (min-width: 768px) {
     font-size: 2.5rem;
   }
+`;
+
+const MeteorKindBadge = styled.span`
+  margin-top: 2px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.7);
+  color: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  pointer-events: none;
 `;
 
 const explodeAnimation = keyframes`
@@ -130,30 +145,43 @@ const HUD = styled.div`
 
 const ConfigPanel = styled.div`
   position: absolute;
-  top: 3rem;
-  left: 1rem;
-  right: 1rem;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 0.5rem 1rem;
+  top: 2.75rem;
+  left: 0.5rem;
+  right: 0.5rem;
+  background: rgba(15, 20, 35, 0.8);
+  padding: 0.45rem 0.75rem;
   border-radius: 12px;
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  z-index: 110;
+  flex-direction: column;
+  gap: 0.4rem;
+  z-index: 120;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
 
   @media (min-width: 768px) {
-    top: 4rem;
+    top: 3.75rem;
     left: 2rem;
-    width: 300px;
+    right: auto;
+    width: 340px;
+    padding: 0.6rem 0.9rem;
+    gap: 0.5rem;
   }
+`;
+
+const ConfigRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 
   label {
     font-weight: bold;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     color: white;
     white-space: nowrap;
+
+    @media (min-width: 768px) {
+      font-size: 0.8rem;
+    }
   }
 
   input {
@@ -163,11 +191,73 @@ const ConfigPanel = styled.div`
   }
 
   span {
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: bold;
     color: #e94560;
-    min-width: 2rem;
+    min-width: 1.5rem;
     text-align: center;
+  }
+`;
+
+const LevelButtons = styled.div`
+  display: flex;
+  gap: 0.25rem;
+  flex: 1;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+`;
+
+const LevelButton = styled.button<{ $active: boolean; $color: string }>`
+  flex: 1;
+  min-width: 0;
+  padding: 0.22rem 0.3rem;
+  border-radius: 6px;
+  border: 1px solid ${props => props.$active ? props.$color : 'rgba(255, 255, 255, 0.2)'};
+  background: ${props => props.$active ? props.$color : 'rgba(255, 255, 255, 0.08)'};
+  color: ${props => props.$active ? '#0b0d17' : 'rgba(255, 255, 255, 0.9)'};
+  font-size: 0.65rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+
+  @media (min-width: 768px) {
+    font-size: 0.7rem;
+    padding: 0.28rem 0.35rem;
+  }
+
+  &:hover {
+    border-color: ${props => props.$color};
+    background: ${props => props.$active ? props.$color : 'rgba(255, 255, 255, 0.16)'};
+  }
+`;
+
+const LevelDescription = styled.div<{ $color: string }>`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.8);
+
+  strong {
+    color: ${props => props.$color};
+    white-space: nowrap;
+  }
+
+  code {
+    font-family: 'Courier New', ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1px 4px;
+    border-radius: 4px;
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 `;
 
@@ -283,7 +373,116 @@ const HistoryItem = styled.div`
   &:last-child { border-bottom: none; }
 `;
 
-// --- TYPES ---
+// --- TYPES & LEVELS ---
+
+type DifficultyLevelId = 'letters' | 'numbers' | 'symbols' | 'code' | 'pro';
+
+interface WeightedPool {
+  chars: string;
+  weight: number;
+}
+
+interface DifficultyLevel {
+  id: DifficultyLevelId;
+  shortLabel: string;
+  name: string;
+  preview: string;
+  color: string;
+  xpPerHit: number;
+  pools: WeightedPool[];
+}
+
+const CHAR_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const CHAR_NUMBERS = '0123456789';
+const CHAR_PUNCTUATION = `.,!?-'":;`;
+const CHAR_CODE_SYMBOLS = `()[]{}_/<>=+-*&|%#;:.,'"`;
+const CHAR_PRO_SYMBOLS = `()[]{}_/<>=+-*&|%#;:.,'"\\^~$@\`!?`;
+
+const DIFFICULTY_LEVELS: DifficultyLevel[] = [
+  {
+    id: 'letters',
+    shortLabel: 'L1',
+    name: 'Letters',
+    preview: 'A-Z',
+    color: '#4caf50',
+    xpPerHit: 5,
+    pools: [{ chars: CHAR_LETTERS, weight: 1 }],
+  },
+  {
+    id: 'numbers',
+    shortLabel: 'L2',
+    name: 'Numbers',
+    preview: 'A-Z 0-9',
+    color: '#2196f3',
+    xpPerHit: 7,
+    pools: [
+      { chars: CHAR_LETTERS, weight: 0.5 },
+      { chars: CHAR_NUMBERS, weight: 0.5 },
+    ],
+  },
+  {
+    id: 'symbols',
+    shortLabel: 'L3',
+    name: 'Symbols',
+    preview: `.,!?-'":;`,
+    color: '#ff9800',
+    xpPerHit: 9,
+    pools: [
+      { chars: CHAR_LETTERS, weight: 0.35 },
+      { chars: CHAR_NUMBERS, weight: 0.2 },
+      { chars: CHAR_PUNCTUATION, weight: 0.45 },
+    ],
+  },
+  {
+    id: 'code',
+    shortLabel: 'L4',
+    name: 'Code',
+    preview: '()[]{}<>=+-*/',
+    color: '#e91e63',
+    xpPerHit: 12,
+    pools: [
+      { chars: CHAR_LETTERS, weight: 0.25 },
+      { chars: CHAR_NUMBERS, weight: 0.15 },
+      { chars: CHAR_CODE_SYMBOLS, weight: 0.6 },
+    ],
+  },
+  {
+    id: 'pro',
+    shortLabel: 'L5',
+    name: 'Pro',
+    preview: `\\^~$@\`|{}[]`,
+    color: '#a855f7',
+    xpPerHit: 15,
+    pools: [
+      { chars: CHAR_LETTERS, weight: 0.2 },
+      { chars: CHAR_NUMBERS, weight: 0.15 },
+      { chars: CHAR_PRO_SYMBOLS, weight: 0.65 },
+    ],
+  },
+];
+
+const pickCharacterForLevel = (level: DifficultyLevel): string => {
+  const totalWeight = level.pools.reduce((sum, p) => sum + p.weight, 0);
+  let r = Math.random() * totalWeight;
+  for (const pool of level.pools) {
+    if (r < pool.weight) {
+      return pool.chars[Math.floor(Math.random() * pool.chars.length)];
+    }
+    r -= pool.weight;
+  }
+  const fallback = level.pools[level.pools.length - 1].chars;
+  return fallback[Math.floor(Math.random() * fallback.length)];
+};
+
+const getCharKindLabel = (char: string): string | null => {
+  if (/^[A-Z]$/.test(char)) return null;
+  if (/^[0-9]$/.test(char)) return 'num';
+  return 'sym';
+};
+
+const isSavedLevelId = (value: string | null): value is DifficultyLevelId => {
+  return DIFFICULTY_LEVELS.some(l => l.id === value);
+};
 
 interface MeteorItem {
   id: number;
@@ -314,6 +513,15 @@ const AstroTyper: React.FC = () => {
     const saved = localStorage.getItem('sirrine_typing_speed');
     return saved ? parseInt(saved, 10) : 5; // 1-10 scale
   });
+
+  const [selectedLevelId, setSelectedLevelId] = useState<DifficultyLevelId>(() => {
+    const saved = localStorage.getItem('sirrine_typing_level');
+    return isSavedLevelId(saved) ? saved : 'letters';
+  });
+
+  const activeLevel = DIFFICULTY_LEVELS.find(l => l.id === selectedLevelId) || DIFFICULTY_LEVELS[0];
+  const activeLevelRef = useRef(activeLevel);
+  useEffect(() => { activeLevelRef.current = activeLevel; }, [activeLevel]);
 
   // Convert 1-10 to animation duration (higher speed = lower duration)
   // 1 = 60s (almost not moving), 10 = 8s (original max speed)
@@ -387,11 +595,10 @@ const AstroTyper: React.FC = () => {
 
       if (currentFalling < maxVisible) {
         // We have an empty slot! Spawn!
-        const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
         const color = METEOR_COLORS[Math.floor(Math.random() * METEOR_COLORS.length)];
         const newMeteor: MeteorItem = {
-          id: Date.now(),
-          letter: letters[Math.floor(Math.random() * letters.length)],
+          id: Date.now() + Math.random(),
+          letter: pickCharacterForLevel(activeLevelRef.current),
           xPercent: Math.random() * 80 + 10,
           color,
           status: 'falling',
@@ -447,14 +654,26 @@ const AstroTyper: React.FC = () => {
     if (gameState !== 'playing') return;
 
     const handleKeyPress = (e: KeyboardEvent) => {
-      const pressed = e.key.toUpperCase();
-      
-      const targetIndex = meteors.findIndex(b => b.letter === pressed && b.status === 'falling');
+      // Ignore standalone modifier keys
+      if (e.key.length !== 1) return;
+
+      // Prevent browser quick-find or navigation shortcuts during gameplay
+      if (e.key === '/' || e.key === "'") {
+        e.preventDefault();
+      }
+
+      const targetIndex = meteors.findIndex(b => {
+        if (b.status !== 'falling') return false;
+        if (/^[A-Z]$/.test(b.letter)) {
+          return e.key.toUpperCase() === b.letter;
+        }
+        return e.key === b.letter;
+      });
 
       if (targetIndex !== -1) {
         const target = meteors[targetIndex];
         setScore(s => s + 1);
-        if (currentUser) addXP(currentUser, 5);
+        if (currentUser) addXP(currentUser, activeLevelRef.current.xpPerHit);
 
         // Explode
         setMeteors(prev => prev.map(b => 
@@ -488,6 +707,22 @@ const AstroTyper: React.FC = () => {
     localStorage.setItem('sirrine_typing_speed', newSpeed.toString());
   };
 
+  const handleLevelChange = (levelId: DifficultyLevelId) => {
+    setSelectedLevelId(levelId);
+    localStorage.setItem('sirrine_typing_level', levelId);
+    // Immediately refresh falling meteors so the new character set appears right away
+    setMeteors([]);
+    if (nextSpawnTimeoutRef.current) {
+      clearTimeout(nextSpawnTimeoutRef.current);
+      nextSpawnTimeoutRef.current = null;
+    }
+    if (gameStateRef.current === 'playing') {
+      const newLevel = DIFFICULTY_LEVELS.find(l => l.id === levelId) || DIFFICULTY_LEVELS[0];
+      activeLevelRef.current = newLevel;
+      stableSpawnLoop();
+    }
+  };
+
   const restartGame = () => {
     setScore(0);
     setTotalSpawned(0);
@@ -507,50 +742,91 @@ const AstroTyper: React.FC = () => {
         </HUD>
 
         <ConfigPanel data-testid="config-panel">
-          <Zap size={16} color="#e94560" />
-          <label htmlFor="speed-slider">Speed</label>
-          <input 
-            id="speed-slider"
-            data-testid="speed-slider"
-            type="range" 
-            min="1" 
-            max="10" 
-            step="1"
-            value={gameSpeed} 
-            onChange={handleSpeedChange}
-          />
-          <span>{gameSpeed}</span>
+          <ConfigRow>
+            <Zap size={16} color="#e94560" />
+            <label htmlFor="speed-slider">Speed</label>
+            <input 
+              id="speed-slider"
+              data-testid="speed-slider"
+              type="range" 
+              min="1" 
+              max="10" 
+              step="1"
+              value={gameSpeed} 
+              onChange={handleSpeedChange}
+            />
+            <span>{gameSpeed}</span>
+          </ConfigRow>
+
+          <ConfigRow>
+            <Layers size={15} color={activeLevel.color} />
+            <label>Level</label>
+            <LevelButtons data-testid="level-selector">
+              {DIFFICULTY_LEVELS.map(level => (
+                <LevelButton
+                  key={level.id}
+                  type="button"
+                  $active={selectedLevelId === level.id}
+                  $color={level.color}
+                  data-testid={`level-btn-${level.id}`}
+                  aria-pressed={selectedLevelId === level.id}
+                  title={`${level.name}: ${level.preview}`}
+                  onClick={() => handleLevelChange(level.id)}
+                >
+                  {level.shortLabel}
+                </LevelButton>
+              ))}
+            </LevelButtons>
+          </ConfigRow>
+
+          <LevelDescription $color={activeLevel.color} data-testid="level-description">
+            <strong>{activeLevel.name} (+{activeLevel.xpPerHit} XP)</strong>
+            <code>{activeLevel.preview}</code>
+          </LevelDescription>
         </ConfigPanel>
 
         <AnimatePresence>
-          {meteors.map(meteor => (
-            <MeteorContainer
-              key={meteor.id}
-              $left={meteor.xPercent}
-              initial={{ top: '-10%' }}
-              animate={meteor.status === 'falling' ? { top: '110%' } : undefined}
-              transition={{ duration: meteor.duration, ease: 'linear' }}
-              onAnimationComplete={() => handleAnimationComplete(meteor.id)}
-            >
-              {meteor.status === 'falling' ? (
-                <MeteorBody $color={meteor.color}>
-                  <Letter data-testid="meteor-letter">{meteor.letter}</Letter>
-                </MeteorBody>
-              ) : (
-                <Explosion />
-              )}
-            </MeteorContainer>
-          ))}
+          {meteors.map(meteor => {
+            const kindLabel = getCharKindLabel(meteor.letter);
+            return (
+              <MeteorContainer
+                key={meteor.id}
+                $left={meteor.xPercent}
+                initial={{ top: '-10%' }}
+                animate={meteor.status === 'falling' ? { top: '110%' } : undefined}
+                transition={{ duration: meteor.duration, ease: 'linear' }}
+                onAnimationComplete={() => handleAnimationComplete(meteor.id)}
+              >
+                {meteor.status === 'falling' ? (
+                  <>
+                    <MeteorBody $color={meteor.color}>
+                      <Letter data-testid="meteor-letter">{meteor.letter}</Letter>
+                    </MeteorBody>
+                    {kindLabel && <MeteorKindBadge>{kindLabel}</MeteorKindBadge>}
+                  </>
+                ) : (
+                  <Explosion />
+                )}
+              </MeteorContainer>
+            );
+          })}
         </AnimatePresence>
 
         <BottomArea>
-          {settings.typingHintEnabled && <Keyboard highlightKey={hintKey} />}
+          {settings.typingHintEnabled && (
+            <Keyboard
+              highlightKey={hintKey}
+              showExtended={selectedLevelId !== 'letters'}
+            />
+          )}
         </BottomArea>
 
         {gameState === 'finished' && (
           <Overlay>
             <Title>Mission Complete!</Title>
-            <StatText>Score: {score}</StatText>
+            <StatText>
+              Level: {activeLevel.name} &bull; Score: {score}
+            </StatText>
             
             <HistoryList>
               <h4 style={{margin: '0 0 1rem 0'}}>Recent Scores</h4>

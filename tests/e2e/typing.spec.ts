@@ -36,4 +36,37 @@ test.describe('Typing Game (Astro Typer)', () => {
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.getByTestId('speed-slider')).toHaveValue('8');
   });
+
+  test('Difficulty level selector persistence and descriptions', async ({ page }) => {
+    const levelSelector = page.getByTestId('level-selector');
+    await expect(levelSelector).toBeVisible();
+
+    for (const id of ['letters', 'numbers', 'symbols', 'code', 'pro']) {
+      await expect(page.getByTestId(`level-btn-${id}`)).toBeVisible();
+    }
+
+    // Switch to Code level
+    const codeBtn = page.getByTestId('level-btn-code');
+    await codeBtn.click();
+    await expect(codeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('level-description')).toContainText('Code');
+
+    // Reload and verify persistence
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByTestId('level-btn-code')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('level-description')).toContainText('Code');
+  });
+
+  test('Typing meteors on Code difficulty level', async ({ page }) => {
+    await page.getByTestId('level-btn-code').click();
+    await expect(page.getByText('Score: 0')).toBeVisible();
+
+    const meteor = page.getByTestId('meteor-letter').first();
+    await expect(meteor).toBeVisible({ timeout: 15000 });
+
+    const char = await meteor.innerText();
+    await page.keyboard.press(char);
+
+    await expect(page.getByText('Score: 1')).toBeVisible();
+  });
 });
